@@ -29,7 +29,7 @@ import {
 } from "../components/ui";
 import { useLicense } from "../contexts/LicenseContext";
 import { createEmptyService } from "../lib/defaults";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, technicalIssues, phaseStatistics } from "../lib/format";
 import { getService, getSettings, saveService } from "../lib/local-db";
 import { downloadBlob } from "../lib/media";
 import { createServicePdf } from "../lib/pdf";
@@ -185,6 +185,8 @@ export function ServiceEditorPage() {
       setStep(5);
       return "Preencha a conclusão técnica.";
     }
+    const technical = technicalIssues(record)[0];
+    if (technical) {setStep(technical.step);return technical.message;}
     if (!record.technicianSignature) {
       setStep(6);
       return "Colete a assinatura do técnico.";
@@ -262,6 +264,8 @@ export function ServiceEditorPage() {
   async function makePdf(share = false) {
     setError("");
     try {
+      const technical = technicalIssues(record)[0];
+      if(technical){setStep(technical.step);setError(technical.message);return;}
       const settings = await getSettings();
       const { blob, filename } = createServicePdf(record, settings, license);
       if (share && navigator.share) {
@@ -287,6 +291,8 @@ export function ServiceEditorPage() {
     }
   }
 
+  const phaseV = phaseStatistics([record.measurements.voltageL1L2,record.measurements.voltageL2L3,record.measurements.voltageL3L1]);
+  const phaseI = phaseStatistics([record.measurements.currentL1,record.measurements.currentL2,record.measurements.currentL3]);
   const checklistDone = record.checklist.filter(
     (item) => item.status !== "pending",
   ).length;
@@ -332,6 +338,10 @@ export function ServiceEditorPage() {
           )}
         </div>
       </header>
+      <aside aria-label="Situação da auditoria técnica" style={{margin:"12px auto",padding:"12px 16px",border:"1px solid #36d4a0",borderRadius:12,background:"#102b2c",color:"#eff7ff",display:"flex",alignItems:"center",gap:12,maxWidth:1140}}>
+        <svg viewBox="0 0 48 48" width="36" height="36" fill="none" stroke="#36d4a0" strokeWidth="3" aria-hidden="true"><path d="M24 3 42 10v13c0 12-10 19-18 22C16 42 6 35 6 23V10Z"/><path d="m15 24 6 6 13-14"/></svg>
+        <div><strong style={{color:"#8df2ce"}}>GERADORCHECK PRO · CÁLCULOS E REGISTROS TESTADOS</strong><br/><small>GC-AUD-2026-12-09-01 · Médias, desvios e consistência dos registros de medições/QTA. Homologação integral pendente; não constitui aprovação do equipamento.</small></div>
+      </aside>
 
       {offline && (
         <div className="form-alert">
@@ -699,6 +709,12 @@ export function ServiceEditorPage() {
                     }
                   />
                 </div>
+                <div role="status" style={{padding:12,border:"1px solid #8394a5",borderRadius:8}}>
+                  <strong>Conferência matemática das medições</strong>
+                  <p>Tensão média: {phaseV?phaseV.mean.toFixed(2)+" V":"—"} · Desvio máximo em relação à média: {phaseV?.maximumDeviation!=null?phaseV.maximumDeviation.toFixed(2)+"%":"—"}</p>
+                  <p>Corrente média: {phaseI?phaseI.mean.toFixed(2)+" A":"—"} · Desvio máximo em relação à média: {phaseI?.maximumDeviation!=null?phaseI.maximumDeviation.toFixed(2)+"%":"—"}</p>
+                  <small>Desvio aritmético indicativo, não é fator de desequilíbrio de sequência negativa. Sem limites automáticos: consultar manual, condições de ensaio e critérios aplicáveis.</small>
+                </div>
                 <h3>Grandezas mecânicas</h3>
                 <div className="form-grid form-grid--three">
                   <Field
@@ -710,8 +726,8 @@ export function ServiceEditorPage() {
                     }
                   />
                   <Field
-                    label="Pressão do óleo"
-                    inputMode="decimal"
+                    label="Pressão do óleo (valor e unidade; ex. 3,5 bar)"
+                    inputMode="text"
                     value={record.measurements.oilPressure}
                     onChange={(e) =>
                       setMeasurement("oilPressure", e.target.value)
