@@ -1,7 +1,7 @@
 import { GState, jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { AppSettings, LicenseSnapshot, ServiceRecord } from "../types";
-import { formatDate, formatDateTime } from "./format";
+import { formatDate, formatDateTime, phaseStatistics, technicalIssues } from "./format";
 import { sanitizeFilename } from "./media";
 
 const COLORS = {
@@ -94,6 +94,12 @@ export function createServicePdf(
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   drawHeader(doc, service, settings);
   let y = 35;
+  const issues=technicalIssues(service);
+  const notice=issues.length?"REGISTROS COM PENDÊNCIAS — NÃO CONSTITUI LIBERAÇÃO":"REGISTRO DE MANUTENÇÃO — NÃO CONSTITUI LIBERAÇÃO";
+  doc.setFontSize(8);
+  doc.setTextColor(...COLORS.muted);
+  doc.text("GC-AUD-2026-12-09-01 | "+notice,14,y);
+  y+=8;
 
   y = sectionTitle(doc, "Cliente e atendimento", y);
   autoTable(doc, {
@@ -305,6 +311,14 @@ export function createServicePdf(
     (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable
       .finalY + 7;
 
+  y=ensureSpace(doc,y,35);
+  const voltage=phaseStatistics([service.measurements.voltageL1L2,service.measurements.voltageL2L3,service.measurements.voltageL3L1]);
+  const current=phaseStatistics([service.measurements.currentL1,service.measurements.currentL2,service.measurements.currentL3]);
+  doc.setFontSize(8);doc.setTextColor(...COLORS.muted);
+  doc.text("Tensão média: "+(voltage?voltage.mean.toFixed(2)+" V":"—")+" | Desvio máx.: "+(voltage?.maximumDeviation!=null?voltage.maximumDeviation.toFixed(2)+"%":"—"),14,y);
+  doc.text("Corrente média: "+(current?current.mean.toFixed(2)+" A":"—")+" | Desvio máx.: "+(current?.maximumDeviation!=null?current.maximumDeviation.toFixed(2)+"%":"—"),14,y+5);
+  doc.text("Desvio em relação à média; não equivale ao desequilíbrio de sequência negativa.",14,y+10);
+  y+=17;
   y = ensureSpace(doc, y, 65);
   y = sectionTitle(doc, "Teste do QTA", y);
   autoTable(doc, {
